@@ -774,13 +774,27 @@ function showBldgPanel(i) {
   document.getElementById('bldg-coords').textContent =
     `${b.lat.toFixed(5)}°N  ${b.lng.toFixed(5)}°E`;
   // Google Maps リンク
+  // ① 名前＋場所で検索（Googleが建物そのものを特定する。座標のズレに影響されない）
+  // ※ 旧実装の query_place_id には「名前」ではなく Place ID が必要で、誤指定すると検索が壊れる
   const gmapEl = document.getElementById('bldg-gmap');
+  const gcoordEl = document.getElementById('bldg-gmap-coord');
+  // 検索語: CSV「検索名」列(9列目) > 名前内の英字表記 > 日本語名。さらに場所を付加
+  const cleanName = b.name.replace(/[（(].*?[）)]/g, ' ').replace(/\s+/g, ' ').trim();
+  const enName = (b.name.match(/[（(]([A-Za-z0-9 .'&\-]+)[）)]/) || [])[1];
+  const place = (b.place || '').replace(/[（）()]/g, ' ').replace(/\s+/g, ' ').trim();
+  const qText = [b.searchName || enName || cleanName, place].filter(Boolean).join(' ');
+  // /search/<語>/@緯度,経度,ズーム 形式: 検索結果を座標付近に限定する
+  // （位置指定なしだと利用者の現在地=日本周辺の店舗が優先されてしまう）
+  gmapEl.href = (b.lat != null && b.lng != null)
+    ? `https://www.google.com/maps/search/${encodeURIComponent(qText)}/@${b.lat},${b.lng},16z?hl=ja`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(qText)}`;
+  gmapEl.style.display = 'flex';
+  // ② 座標で開く（確認用）
   if (b.lat != null && b.lng != null) {
-    const q = encodeURIComponent(b.name);
-    gmapEl.href = `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}&query_place_id=${q}`;
-    gmapEl.style.display = 'flex';
+    gcoordEl.href = `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;
+    gcoordEl.style.display = 'flex';
   } else {
-    gmapEl.style.display = 'none';
+    gcoordEl.style.display = 'none';
   }
   const img = document.getElementById('bldg-image');
   const wrap = document.getElementById('bldg-image-wrap');
@@ -1149,6 +1163,7 @@ function parseCSVText(text) {
       usage: (cols[2]||'').trim(), year: (cols[3]||'').trim(),
       designer: (cols[4]||'').trim(), place: (cols[5]||'').trim(),
       lat, lng, image: (cols[7]||'').trim(),
+      searchName: (cols[8]||'').trim(),
     });
   }
   console.log(`建築物: ${buildings.length} 件`);
