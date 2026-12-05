@@ -136,7 +136,79 @@ let st = {
   stars: [],
   paths: new Map(),    // Path2Dキャッシュ (id -> Path2D)
   pathCacheKey: '',    // キャッシュ有効キー
+  items: [],           // 直近の描画で得た表示要素（単独ピン／まとまり）
+  hoverCluster: null,  // hoverしているまとまりのキー
 };
+
+// ── 外部(ui.js)とのフック ────────────────────────────
+// ui.js がこれらを上書きして、検索・絞り込み・一覧・URL共有を担当する
+const hooks = {
+  mapLoaded() {},       // 地図(TopoJSON)の読み込み完了
+  dataLoaded() {},      // CSV(建築物)の読み込み完了（再読込のたびに呼ばれる）
+  ready() {},           // 地図とCSVが両方そろい、イントロ演出も終わった時（1回だけ）
+  viewChanged() {},     // 地図の位置・拡大率が変わった
+  selectionChanged() {},// 建築物の選択が変わった
+};
+let _mapReady = false, _dataReady = false, _readyFired = false;
+function checkReady() {
+  if (_mapReady && _dataReady && !_readyFired) { _readyFired = true; hooks.ready(); }
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ── 用途カテゴリ（CSVの「用途」から自動分類。上から順に最初に一致したもの）──
+// 色は暗い背景用(dark)と明るい背景用(light)。同じ key を複数行に書いてもよい。
+const CATEGORIES = [
+  { key:'heritage', label:'城・宮殿・遺跡・記念碑', dark:'#d4a373', light:'#a16207',
+    re:/遺跡|遺構|古墳|墳墓|陵|墓|霊廟|城|宮殿|離宮|王宮|要塞|防衛|闘技場|水道橋|凱旋門|記念柱|記念碑|記念建造物|彫刻|彫像|石像|仏像|モニュメント|像|歴史都市|歴史地区|断崖|岩絵|岩窟都市|考古|貯水|井戸|給水|皇帝|都市$|伝承建造物|^門$/ },
+  { key:'religion', label:'宗教建築', dark:'#fb923c', light:'#ea580c',
+    re:/寺|神社|教会|聖堂|修道|僧院|モスク|神殿|礼拝|仏|祭祀|宗教|巡礼|バシリカ|石窟|(?<!講)堂$/ },
+  { key:'museum', label:'美術館・博物館', dark:'#f472b6', light:'#db2777',
+    re:/美術館|博物館|ギャラリー|展示|資料館|記念館|収蔵庫|スタジオ|インスタレーション|アート|博覧会/ },
+  { key:'house', label:'住宅', dark:'#2dd4bf', light:'#0d9488',
+    re:/集合住宅|団地|住宅群|共同住宅|社会住宅|学生住宅|アパート|レジデンス|複合住宅|集落|村/ },
+  { key:'office', label:'オフィス・商業・宿泊', dark:'#60a5fa', light:'#2563eb',
+    re:/ホテル|旅館|リゾート|超高層|複合高層|高層ビル|オフィス|事務所|本社|銀行|証券|商業|店舗|書店|宿泊|料亭|テーマパーク|観光|ビル/ },
+  { key:'house', label:'住宅', dark:'#2dd4bf', light:'#0d9488',
+    re:/住宅|邸|別荘|寮|ハウス|アトリエ|プロトタイプ/ },
+  { key:'tower', label:'塔・ランドマーク', dark:'#fbbf24', light:'#d97706',
+    re:/塔|タワー|展望|電波|通信|時計|鐘楼|ランドマーク|広告看板|天文観測/ },
+  { key:'edu', label:'教育・研究', dark:'#22d3ee', light:'#0891b2',
+    re:/大学|学校|校舎|キャンパス|講堂|教育|学生|カレッジ|研究|青少年/ },
+  { key:'culture', label:'劇場・ホール・図書館', dark:'#a78bfa', light:'#7c3aed',
+    re:/劇場|ホール|図書館|文化|コンサート|オペラ|音楽|映画|映像|イベント|コミュニティ|集会|労働者クラブ/ },
+  { key:'public', label:'公共・交通・産業', dark:'#94a3b8', light:'#475569',
+    re:/庁舎|役所|議事堂|裁判所|大使館|政府|駅|空港|ターミナル|スタジアム|体育館|スポーツ|消防|郵便|警察|国際機関|公共|行政|橋|交通|道の駅|工場|農業|発電|浄化|廃棄|放送局|福祉|霊園|地域施設|コンベンション|キャンプ|迎賓/ },
+  { key:'garden', label:'庭園・公園・景観', dark:'#a3e635', light:'#65a30d',
+    re:/庭園|公園|広場|景観|自然|植物園|噴水|景勝|温室|動物|緑化|山岳/ },
+];
+const CAT_OTHER = { key:'other', label:'その他', dark:'#cbd5e1', light:'#64748b' };
+const CAT_BY_KEY = {};
+for (const c of CATEGORIES) if (!CAT_BY_KEY[c.key]) CAT_BY_KEY[c.key] = c;
+CAT_BY_KEY.other = CAT_OTHER;
+const CAT_LIST = [...Object.values(CAT_BY_KEY)]; // 表示順（重複なし）
+function categorize(usage) {
+  const u = usage || '';
+  for (const c of CATEGORIES) if (c.re.test(u)) return c.key;
+  return 'other';
+}
+
+// 竣工年の文字列 → 数値（"7世紀末"→690, "紀元前4世紀頃"→-350, "315年"→315, 不明→null）
+function parseYear(str) {
+  const t = (str || '').normalize('NFKC');
+  let m;
+  if ((m = t.match(/紀元前\s*(\d+)\s*世紀/))) return -(+m[1] * 100 - 50);
+  if ((m = t.match(/紀元前\s*(\d+)/))) return -(+m[1]);
+  if ((m = t.match(/(\d+)\s*世紀\s*(初|初頭|前半)?\s*(半ば|中|中頃)?\s*(末|後半)?/))) {
+    const base = (+m[1] - 1) * 100;
+    if (m[2]) return base + 10;
+    if (m[4]) return base + 90;
+    return base + 50;
+  }
+  if ((m = t.match(/(\d{3,4})/))) return +m[1];
+  return null;
+}
 
 // ── Resize ───────────────────────────────────────────
 function resize() {
@@ -333,6 +405,7 @@ function _doRender() {
   drawBuildings(dark);
 
   updateScaleBar();
+  hooks.viewChanged();
 }  // end _doRender
 
 function drawGrid(dark) {
@@ -465,78 +538,118 @@ function drawCities(dark) {
   });
 }
 
-// ── 建築物マーカー描画 ───────────────────────────────
-const MARKER_R = 7; // ヒットテスト用半径（px、スケール前）
+// ── 建築物マーカー描画（近いピンは「まとまり」に集約）──────
+const MARKER_R = 7;    // ヒットテスト用半径（px）
+const CLUSTER_R = 22;  // この距離(px)以内のピンを1つのまとまりにする
 
-function drawBuildings(dark) {
-  st.buildings.forEach((b, i) => {
+function pinColor(b, dark) {
+  const c = CAT_BY_KEY[b.cat] || CAT_OTHER;
+  return dark ? c.dark : c.light;
+}
+function clusterRadius(n) { return 11 + Math.min(9, Math.log2(n) * 2.2); }
+
+// 画面内の建築物を、単独ピン(t:'b')とまとまり(t:'c')に分けて st.items に入れる
+function buildItems() {
+  const W = canvas.width, H = canvas.height, M = 40, R = CLUSTER_R, R2 = R * R;
+  const cells = new Map(), clusters = [];
+  st.items = [];
+  const bs = st.buildings;
+  for (let i = 0; i < bs.length; i++) {
+    const b = bs[i];
+    if (b.hidden) continue;
     const [x, y] = project(b.lng, b.lat);
-    const W = canvas.width, H = canvas.height;
-    if (x < -20 || x > W+20 || y < -20 || y > H+20) return;
-
-    const hov = st.hoveredBldg === i;
-    const sel = st.selectedBldg === i;
-
-    ctx.save();
-
-    // 外側リング（選択・ホバー時）
-    if (sel || hov) {
-      ctx.beginPath();
-      ctx.arc(x, y, 12, 0, Math.PI*2);
-      ctx.strokeStyle = sel
-        ? (dark ? 'rgba(251,191,36,0.7)' : 'rgba(217,119,6,0.7)')
-        : (dark ? 'rgba(251,191,36,0.35)' : 'rgba(217,119,6,0.35)');
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+    if (x < -M || x > W + M || y < -M || y > H + M) continue;
+    // 選択中・ホバー中のピンは、まとまりに隠れないよう常に単独表示
+    if (i === st.selectedBldg || i === st.hoveredBldg) { st.items.push({ t:'b', i, x, y }); continue; }
+    const cx = Math.floor(x / R), cy = Math.floor(y / R);
+    let hit = null;
+    search: for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const arr = cells.get((cx + dx) + ',' + (cy + dy));
+      if (!arr) continue;
+      for (const c of arr) {
+        const ex = c.ax - x, ey = c.ay - y;
+        if (ex * ex + ey * ey <= R2) { hit = c; break search; }
+      }
     }
-
-    // ピン本体（ダイヤ形）
-    const s = sel ? 9 : (hov ? 8 : 6);
-    ctx.beginPath();
-    ctx.moveTo(x,     y - s);   // 上
-    ctx.lineTo(x + s, y);       // 右
-    ctx.lineTo(x,     y + s);   // 下
-    ctx.lineTo(x - s, y);       // 左
-    ctx.closePath();
-
-    const pinColor = sel
-      ? (dark ? '#fbbf24' : '#d97706')
-      : (hov ? (dark ? '#fcd34d' : '#f59e0b') : (dark ? '#f59e0b' : '#b45309'));
-    ctx.fillStyle = pinColor;
-    ctx.shadowColor = dark ? 'rgba(251,191,36,0.7)' : 'rgba(217,119,6,0.5)';
-    ctx.shadowBlur = sel ? 14 : (hov ? 8 : 4);
-    ctx.fill();
-
-    // 中心点
-    ctx.shadowBlur = 0;
-    ctx.beginPath();
-    ctx.arc(x, y, 2, 0, Math.PI*2);
-    ctx.fillStyle = dark ? '#1c1a10' : '#fff';
-    ctx.fill();
-
-    // ラベル（高ズーム時）
-    if (st.scale > 5) {
-      ctx.font = `600 ${Math.min(11, st.scale * 1.5)}px Syne`;
-      ctx.fillStyle = dark ? 'rgba(253,230,138,0.95)' : 'rgba(120,60,0,0.95)';
-      ctx.shadowColor = dark ? 'rgba(0,0,0,0.9)' : 'rgba(255,255,255,0.9)';
-      ctx.shadowBlur = 3;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(b.name, x + s + 5, y);
+    if (hit) { hit.m.push(i); hit.sx += x; hit.sy += y; }
+    else {
+      const c = { t:'c', ax:x, ay:y, sx:x, sy:y, m:[i] };
+      clusters.push(c);
+      const key = cx + ',' + cy;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(c);
     }
-
-    ctx.restore();
-  });
+  }
+  for (const c of clusters) {
+    if (c.m.length === 1) st.items.push({ t:'b', i:c.m[0], x:c.ax, y:c.ay });
+    else { c.x = c.sx / c.m.length; c.y = c.sy / c.m.length; st.items.push(c); }
+  }
 }
 
-// ── 建築物ヒットテスト ───────────────────────────────
-function hitTestBuilding(mx, my) {
-  // 逆順（上に描いたものを優先）
-  for (let i = st.buildings.length - 1; i >= 0; i--) {
-    const b = st.buildings[i];
-    const [x, y] = project(b.lng, b.lat);
-    const dist = Math.hypot(mx - x, my - y);
-    if (dist <= MARKER_R + 4) return i;
+function drawBuildings(dark) {
+  buildItems();
+  // まとまり（先に描く）
+  for (const it of st.items) {
+    if (it.t !== 'c') continue;
+    const r = clusterRadius(it.m.length), n = it.m.length;
+    const hov = st.hoverCluster === it.m[0] + ':' + n;
+    ctx.beginPath(); ctx.arc(it.x, it.y, r + (hov ? 7 : 4), 0, Math.PI * 2);
+    ctx.fillStyle = dark ? 'rgba(251,191,36,0.16)' : 'rgba(217,119,6,0.16)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(it.x, it.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = dark ? '#0b1730' : '#fff7e6'; ctx.fill();
+    ctx.lineWidth = hov ? 2.5 : 1.8;
+    ctx.strokeStyle = dark ? '#fbbf24' : '#d97706'; ctx.stroke();
+    ctx.font = `700 ${n > 99 ? 11 : 13}px "Space Mono", monospace`;
+    ctx.fillStyle = dark ? '#fde68a' : '#92400e';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(n), it.x, it.y + 0.5);
+  }
+  // 単独ピン（選択・ホバー中を最後に＝最前面）
+  const singles = st.items.filter(it => it.t === 'b')
+    .sort((a, b) => (a.i === st.selectedBldg) - (b.i === st.selectedBldg) || (a.i === st.hoveredBldg) - (b.i === st.hoveredBldg));
+  for (const it of singles) {
+    const b = st.buildings[it.i], x = it.x, y = it.y;
+    const hov = st.hoveredBldg === it.i, sel = st.selectedBldg === it.i;
+    const col = pinColor(b, dark);
+    ctx.save();
+    if (sel || hov) {
+      ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2);
+      ctx.strokeStyle = col; ctx.globalAlpha = sel ? 0.9 : 0.5; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    const s = sel ? 9 : (hov ? 8 : 6);
+    ctx.beginPath();
+    ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath();
+    if (b.approx) {
+      // 座標が概算のピン: 塗りを薄くして輪郭だけ強く（位置が不確かなことを示す）
+      ctx.globalAlpha = 0.38; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.lineWidth = 1.6; ctx.strokeStyle = col; ctx.stroke();
+    } else {
+      ctx.fillStyle = col;
+      ctx.shadowColor = col; ctx.shadowBlur = sel ? 14 : (hov ? 9 : 0);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2);
+      ctx.fillStyle = dark ? '#0b1220' : '#fff'; ctx.fill();
+    }
+    if (st.scale > 5 || sel || hov) {
+      ctx.font = `600 ${Math.max(10, Math.min(11, st.scale * 1.5))}px Syne, sans-serif`;
+      ctx.fillStyle = dark ? 'rgba(241,245,249,0.95)' : 'rgba(30,41,59,0.95)';
+      ctx.shadowColor = dark ? 'rgba(0,0,0,0.9)' : 'rgba(255,255,255,0.9)'; ctx.shadowBlur = 3;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(b.name, x + s + 5, y);
+    }
+    ctx.restore();
+  }
+}
+
+// ── 建築物ヒットテスト（直近の描画結果を使う）──
+function hitTestItem(mx, my) {
+  for (let k = st.items.length - 1; k >= 0; k--) {
+    const it = st.items[k];
+    const d = Math.hypot(mx - it.x, my - it.y);
+    if (it.t === 'b') { if (d <= MARKER_R + 4) return it; }
+    else if (d <= clusterRadius(it.m.length) + 2) return it;
   }
   return null;
 }
@@ -564,6 +677,7 @@ function hitTest(mx, my) {
 
 // ── Mouse / Touch ────────────────────────────────────
 canvas.addEventListener('mousedown', e => {
+  _flyId++; hideClusterPop();
   st.drag = true; st.moved = false;
   st.dragX = e.clientX; st.dragY = e.clientY;
   st.dragOX = st.offsetX; st.dragOY = st.offsetY;
@@ -580,12 +694,19 @@ canvas.addEventListener('mousemove', e => {
     return;
   }
 
-  // 建築物マーカーを優先してhover判定
-  const bi = hitTestBuilding(e.clientX, e.clientY);
-  if (bi !== st.hoveredBldg) { st.hoveredBldg = bi; render(); }
+  // 建築物マーカー（単独ピン／まとまり）を優先してhover判定
+  const it = hitTestItem(e.clientX, e.clientY);
+  const bi = it && it.t === 'b' ? it.i : null;
+  const ck = it && it.t === 'c' ? it.m[0] + ':' + it.m.length : null;
+  if (bi !== st.hoveredBldg || ck !== st.hoverCluster) { st.hoveredBldg = bi; st.hoverCluster = ck; render(); }
 
-  if (bi !== null) {
-    showTip(st.buildings[bi].name, e.clientX, e.clientY);
+  if (it) {
+    if (it.t === 'b') {
+      const b = st.buildings[bi];
+      showTip(`<b>${esc(b.name)}</b><span>${esc([b.place, b.year].filter(Boolean).join(' · '))}</span>`, e.clientX, e.clientY);
+    } else {
+      showTip(`<b>${it.m.length}件のまとまり</b><span>クリックで拡大</span>`, e.clientX, e.clientY);
+    }
     canvas.style.cursor = 'pointer';
   } else {
     // 国hover
@@ -604,10 +725,11 @@ canvas.addEventListener('mouseup', e => {
   document.body.classList.remove('drag');
   if (!st.moved) {
     // 建築物クリック優先
-    const bi = hitTestBuilding(e.clientX, e.clientY);
-    if (bi !== null) {
-      st.selectedBldg = bi;
-      showBldgPanel(bi);
+    const it = hitTestItem(e.clientX, e.clientY);
+    if (it && it.t === 'b') {
+      selectBuilding(it.i);
+    } else if (it && it.t === 'c') {
+      zoomIntoCluster(it);
     } else {
       // 国クリック（パネルは出さず選択のみ）
       const id = hitTest(e.clientX, e.clientY);
@@ -619,10 +741,10 @@ canvas.addEventListener('mouseup', e => {
   st.drag = false; st.moved = false;
 });
 
-canvas.addEventListener('mouseleave', () => { hideTip(); });
+canvas.addEventListener('mouseleave', () => { hideTip(); if (st.hoveredBldg !== null || st.hoverCluster) { st.hoveredBldg = null; st.hoverCluster = null; render(); } });
 
 canvas.addEventListener('wheel', e => {
-  e.preventDefault();
+  e.preventDefault(); _flyId++; hideClusterPop();
   zoomAt(e.deltaY < 0 ? 1.14 : 0.88, e.clientX, e.clientY);
 }, { passive: false });
 
@@ -641,7 +763,7 @@ function getTouchCanvasPos(touch) {
 }
 
 canvas.addEventListener('touchstart', e => {
-  e.preventDefault();
+  e.preventDefault(); _flyId++; hideClusterPop();
   if (e.touches.length >= 2) {
     // 2本指ピンチ開始：現在の中心点と距離を記録
     const p0 = getTouchCanvasPos(e.touches[0]);
@@ -704,8 +826,16 @@ canvas.addEventListener('touchmove', e=>{
 },{passive:false});
 
 canvas.addEventListener('touchend', e => {
+  const wasTap = st.drag && !st.moved && !pinch && e.changedTouches.length === 1;
   if (e.touches.length < 2) pinch = null;
   if (e.touches.length === 0) st.drag = false;
+  if (wasTap) {
+    const p = getTouchCanvasPos(e.changedTouches[0]);
+    const it = hitTestItem(p.x, p.y);
+    if (it && it.t === 'b') selectBuilding(it.i);
+    else if (it && it.t === 'c') zoomIntoCluster(it);
+    render();
+  }
 },{passive:true});
 
 // ── Zoom ─────────────────────────────────────────────
@@ -723,27 +853,137 @@ function zoomAt(f, cx, cy) {
   render();
 }
 
-function animateTo(targetScale, lng, lat, dur=750) {
-  const s0=st.scale, ox0=st.offsetX, oy0=st.offsetY;
-  const base = Math.min(canvas.width,canvas.height)*0.78;
-  const latr = Math.max(-1.484, Math.min(1.484, lat*Math.PI/180));
-  const merc = Math.log(Math.tan(Math.PI/4+latr/2));
-  const oxT = -(lng/180)*(base/2)*targetScale;
-  const oyT = merc*(base/(Math.PI*2))*targetScale*1.5;
-  const t0 = performance.now();
+function updateZoomLabel() {
+  document.getElementById('zoom-level').textContent = st.scale >= 10 ? st.scale.toFixed(0)+'x' : st.scale.toFixed(1)+'x';
+}
+
+// 経緯度 ⇄ 「a空間」（scale=1・offset=0 のときの、画面中心からのpx座標）
+function aOf(lng, lat) {
+  const base = Math.min(canvas.width, canvas.height) * 0.78;
+  const latr = Math.max(-1.484, Math.min(1.484, lat * Math.PI / 180));
+  const merc = Math.log(Math.tan(Math.PI / 4 + latr / 2));
+  return [(lng - 10) * base / 360, -merc * (base / (Math.PI * 2)) * 1.5];
+}
+function lngLatOfA(ax, ay) {
+  const base = Math.min(canvas.width, canvas.height) * 0.78;
+  const merc = -ay / ((base / (Math.PI * 2)) * 1.5);
+  return [10 + ax * 360 / base, (2 * Math.atan(Math.exp(merc)) - Math.PI / 2) * 180 / Math.PI];
+}
+
+// パネル類に隠れていない「空き領域」（px）。ここの中心に目的地を持ってくる
+function freeArea() {
+  const W = window.innerWidth, H = window.innerHeight;
+  const mobile = W <= 700;
+  let l = 24, r = mobile ? 24 : 90, t = mobile ? 110 : 120, b = 60;
+  for (const id of ['bldg-panel', 'list-panel']) {
+    const el = document.getElementById(id);
+    if (!el || el.classList.contains('hidden')) continue;
+    const rc = el.getBoundingClientRect();
+    if (!rc.width) continue;
+    if (mobile) b = Math.max(b, H - rc.top + 12);
+    else if (id === 'bldg-panel') r = Math.max(r, W - rc.left + 16);   // 詳細パネルは右側
+    else l = Math.max(l, rc.right + 16);                                // 一覧は左側
+  }
+  return { l, r, t, b, W, H };
+}
+
+let _flyId = 0;
+// 経緯度(lng,lat)を空き領域の中心へ、拡大率scaleで滑らかに移動
+function flyTo(lng, lat, scale, opts = {}) {
+  const dur = opts.dur == null ? 700 : opts.dur;
+  const W = canvas.width, H = canvas.height;
+  let Sx = W / 2, Sy = H / 2;
+  if (opts.free !== false) {
+    const fa = freeArea();
+    Sx = (fa.l + (fa.W - fa.r)) / 2; Sy = (fa.t + (fa.H - fa.b)) / 2;
+  }
+  scale = Math.max(0.4, Math.min(30000, scale));
+  const [ax1, ay1] = aOf(lng, lat);
+  const s0 = st.scale, ox0 = st.offsetX, oy0 = st.offsetY;
+  const ax0 = (Sx - (W / 2 + ox0)) / s0, ay0 = (Sy - (H / 2 + oy0)) / s0;
+  const id = ++_flyId, t0 = performance.now();
   function step(now) {
-    const t = Math.min((now-t0)/dur,1);
-    const e = t<.5?2*t*t:-1+(4-2*t)*t;
-    st.scale = s0+(targetScale-s0)*e;
-    st.offsetX = ox0+(oxT-ox0)*e;
-    st.offsetY = oy0+(oyT-oy0)*e;
-    document.getElementById('zoom-level').textContent = st.scale >= 10
-      ? st.scale.toFixed(0)+'x'
-      : st.scale.toFixed(1)+'x';
-    _doRender();
-    if (t<1) requestAnimationFrame(step);
+    if (id !== _flyId) return;           // 操作や次の移動で中断
+    const t = Math.min((now - t0) / dur, 1);
+    const e = t < .5 ? 2*t*t : -1 + (4 - 2*t) * t;
+    const sc = Math.exp(Math.log(s0) + (Math.log(scale) - Math.log(s0)) * e);
+    st.scale = sc;
+    st.offsetX = Sx - W / 2 - (ax0 + (ax1 - ax0) * e) * sc;
+    st.offsetY = Sy - H / 2 - (ay0 + (ay1 - ay0) * e) * sc;
+    updateZoomLabel(); _doRender();
+    if (t < 1) requestAnimationFrame(step);
+    else { maybeChangeResolution(); }
   }
   requestAnimationFrame(step);
+}
+
+// 複数地点がすべて入るように移動
+function fitBounds(pts, opts = {}) {
+  if (!pts.length) return;
+  const fa = freeArea();
+  const aw = fa.W - fa.l - fa.r, ah = fa.H - fa.t - fa.b;
+  let x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18;
+  for (const [lng, lat] of pts) {
+    const [ax, ay] = aOf(lng, lat);
+    x0 = Math.min(x0, ax); x1 = Math.max(x1, ax); y0 = Math.min(y0, ay); y1 = Math.max(y1, ay);
+  }
+  const sx = Math.max(x1 - x0, 1e-6), sy = Math.max(y1 - y0, 1e-6);
+  let sc = Math.min(aw / sx, ah / sy) * 0.8;
+  sc = Math.max(0.6, Math.min(opts.maxScale || FOCUS_SCALE, sc));
+  const [lng, lat] = lngLatOfA((x0 + x1) / 2, (y0 + y1) / 2);
+  flyTo(lng, lat, sc, opts);
+}
+
+// アニメーションなしで視点を設定（URL復元用）
+function setView(lng, lat, scale) {
+  _flyId++;
+  st.scale = Math.max(0.4, Math.min(30000, scale));
+  const [ax, ay] = aOf(lng, lat);
+  st.offsetX = -ax * st.scale; st.offsetY = -ay * st.scale;
+  updateZoomLabel(); maybeChangeResolution(); render();
+}
+function viewCenter() {
+  const [lng, lat] = unproject(canvas.width / 2, canvas.height / 2);
+  return { lng, lat, scale: st.scale };
+}
+
+// ── 建築物の選択・まとまりの展開 ───────────────────
+const FOCUS_SCALE = 80;   // 建築物にフォーカスしたときの拡大率
+function selectBuilding(i, opts = {}) {
+  st.selectedBldg = i;
+  showBldgPanel(i);
+  const b = st.buildings[i];
+  if (opts.fly) flyTo(b.lng, b.lat, Math.max(st.scale, FOCUS_SCALE));
+  hooks.selectionChanged();
+  render();
+}
+function zoomIntoCluster(it) {
+  const pts = it.m.map(i => [st.buildings[i].lng, st.buildings[i].lat]);
+  const lngs = pts.map(p => p[0]), lats = pts.map(p => p[1]);
+  const spread = Math.max(Math.max(...lngs) - Math.min(...lngs), Math.max(...lats) - Math.min(...lats));
+  if (spread < 0.0006) showClusterPop(it);        // ほぼ同じ位置 → 一覧から選ぶ
+  else fitBounds(pts, { maxScale: 4000 });
+}
+let _pop = null;
+function hideClusterPop() { if (_pop) { _pop.remove(); _pop = null; } }
+function showClusterPop(it) {
+  hideClusterPop();
+  const el = document.createElement('div');
+  el.id = 'cluster-pop';
+  el.innerHTML = `<div class="cp-head">この位置の建築物（${it.m.length}件）</div>` +
+    it.m.slice(0, 30).map(i => {
+      const b = st.buildings[i];
+      return `<button class="cp-row" data-i="${i}"><span class="ldot" style="background:${pinColor(b, st.theme === 'dark')}"></span>${esc(b.name)}</button>`;
+    }).join('');
+  document.getElementById('ui-overlay').appendChild(el);
+  const x = Math.min(window.innerWidth - 270, Math.max(8, it.x + 18));
+  const y = Math.min(window.innerHeight - el.offsetHeight - 8, Math.max(8, it.y - 20));
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.addEventListener('click', e => {
+    const btn = e.target.closest('.cp-row'); if (!btn) return;
+    hideClusterPop(); selectBuilding(+btn.dataset.i, { fly: true });
+  });
+  _pop = el;
 }
 
 function getCentroid(f) {
@@ -754,8 +994,8 @@ function getCentroid(f) {
 
 // ── Tooltip ──────────────────────────────────────────
 const tip = document.getElementById('tooltip');
-function showTip(text,x,y) {
-  tip.textContent=text;
+function showTip(html,x,y) {
+  tip.innerHTML = html;
   tip.style.left=(x+14)+'px';
   tip.style.top=(y-8)+'px';
   tip.classList.add('on');
@@ -763,8 +1003,21 @@ function showTip(text,x,y) {
 function hideTip() { tip.classList.remove('on'); }
 
 // ── 建築物情報パネル ──────────────────────────────────
+function googleMapsSearchUrl(b) {
+  // 検索語: CSV「検索名」列(9列目) > 名前内の英字表記 > 日本語名。さらに場所を付加
+  const cleanName = b.name.replace(/[（(].*?[）)]/g, ' ').replace(/\s+/g, ' ').trim();
+  const enName = (b.name.match(/[（(]([A-Za-z0-9 .'&\-]+)[）)]/) || [])[1];
+  const place = (b.place || '').replace(/[（）()]/g, ' ').replace(/\s+/g, ' ').trim();
+  const q = encodeURIComponent([b.searchName || enName || cleanName, place].filter(Boolean).join(' '));
+  // /search/<語>/@緯度,経度,ズーム : 検索結果を座標付近に限定する（位置指定なしだと現在地=日本の店舗が優先される）
+  return `https://www.google.com/maps/search/${q}/@${b.lat},${b.lng},16z?hl=ja`;
+}
 function showBldgPanel(i) {
   const b = st.buildings[i];
+  const cat = CAT_BY_KEY[b.cat] || CAT_OTHER;
+  const catEl = document.getElementById('bldg-cat');
+  catEl.textContent = cat.label;
+  catEl.style.setProperty('--cat', st.theme === 'dark' ? cat.dark : cat.light);
   document.getElementById('bldg-no').textContent = `No. ${b.no}`;
   document.getElementById('bldg-name').textContent = b.name;
   document.getElementById('bldg-usage').textContent = b.usage || '—';
@@ -772,45 +1025,41 @@ function showBldgPanel(i) {
   document.getElementById('bldg-designer').textContent = b.designer || '—';
   document.getElementById('bldg-place').textContent = b.place || '—';
   document.getElementById('bldg-coords').textContent =
-    `${b.lat.toFixed(5)}°N  ${b.lng.toFixed(5)}°E`;
-  // Google Maps リンク
-  // ① 名前＋場所で検索（Googleが建物そのものを特定する。座標のズレに影響されない）
-  // ※ 旧実装の query_place_id には「名前」ではなく Place ID が必要で、誤指定すると検索が壊れる
+    `${b.lat.toFixed(5)}°, ${b.lng.toFixed(5)}°` + (b.memo ? `  · ${b.memo}` : '');
+  const note = document.getElementById('bldg-note');
+  const notes = [];
+  if (b.approx) notes.push('座標は概算です。位置がずれている可能性があります。');
+  if (b.coordWarn) notes.push(b.coordWarn);
+  note.innerHTML = notes.map(t => `<div>⚠ ${esc(t)}</div>`).join('');
+  note.style.display = notes.length ? 'block' : 'none';
+  // Google Maps リンク（名前検索 + 座標確認）
   const gmapEl = document.getElementById('bldg-gmap');
-  const gcoordEl = document.getElementById('bldg-gmap-coord');
-  // 検索語: CSV「検索名」列(9列目) > 名前内の英字表記 > 日本語名。さらに場所を付加
-  const cleanName = b.name.replace(/[（(].*?[）)]/g, ' ').replace(/\s+/g, ' ').trim();
-  const enName = (b.name.match(/[（(]([A-Za-z0-9 .'&\-]+)[）)]/) || [])[1];
-  const place = (b.place || '').replace(/[（）()]/g, ' ').replace(/\s+/g, ' ').trim();
-  const qText = [b.searchName || enName || cleanName, place].filter(Boolean).join(' ');
-  // /search/<語>/@緯度,経度,ズーム 形式: 検索結果を座標付近に限定する
-  // （位置指定なしだと利用者の現在地=日本周辺の店舗が優先されてしまう）
-  gmapEl.href = (b.lat != null && b.lng != null)
-    ? `https://www.google.com/maps/search/${encodeURIComponent(qText)}/@${b.lat},${b.lng},16z?hl=ja`
-    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(qText)}`;
+  gmapEl.href = googleMapsSearchUrl(b);
   gmapEl.style.display = 'flex';
-  // ② 座標で開く（確認用）
-  if (b.lat != null && b.lng != null) {
-    gcoordEl.href = `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;
-    gcoordEl.style.display = 'flex';
-  } else {
-    gcoordEl.style.display = 'none';
-  }
+  const gcoordEl = document.getElementById('bldg-gmap-coord');
+  gcoordEl.href = `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;
+  gcoordEl.style.display = 'flex';
+  // 画像（読み込み失敗・空欄なら枠ごと隠す）
   const img = document.getElementById('bldg-image');
   const wrap = document.getElementById('bldg-image-wrap');
+  img.onerror = () => { wrap.style.display = 'none'; };
+  img.onload = () => { wrap.style.display = 'block'; };
   if (b.image) {
-    img.src = b.image;
+    img.referrerPolicy = 'no-referrer';   // 参照元で弾く画像サイト対策
     img.alt = b.name;
+    img.src = b.image;
     wrap.style.display = 'block';
   } else {
     wrap.style.display = 'none';
-    img.src = '';
+    img.removeAttribute('src');
   }
   document.getElementById('bldg-panel').classList.remove('hidden');
 }
 function hideBldgPanel() {
   document.getElementById('bldg-panel').classList.add('hidden');
+  const had = st.selectedBldg !== null;
   st.selectedBldg = null;
+  if (had) hooks.selectionChanged();
 }
 document.getElementById('bldg-close').addEventListener('click', () => {
   hideBldgPanel(); render();
@@ -820,8 +1069,7 @@ document.getElementById('bldg-close').addEventListener('click', () => {
 document.getElementById('btn-zoom-in').addEventListener('click',()=>zoomAt(1.3,canvas.width/2,canvas.height/2));
 document.getElementById('btn-zoom-out').addEventListener('click',()=>zoomAt(0.77,canvas.width/2,canvas.height/2));
 document.getElementById('btn-reset').addEventListener('click',()=>{
-  animateTo(1,0,20);
-  setTimeout(()=>{st.offsetX=0;st.offsetY=0;render();},800);
+  flyTo(10, 0, 1, { free: false });
 });
 document.getElementById('btn-theme-dark').addEventListener('click',()=>{
   st.theme='dark'; document.documentElement.removeAttribute('data-theme');
@@ -836,53 +1084,14 @@ document.getElementById('btn-theme-light').addEventListener('click',()=>{
   render();
 });
 
-// ── 建築物検索 ───────────────────────────────────────
-const sinput = document.getElementById('search-input');
-const sresults = document.getElementById('search-results');
-
-sinput.addEventListener('input', () => {
-  const q = sinput.value.trim().toLowerCase();
-  if (!q) { sresults.classList.remove('open'); return; }
-  const matches = st.buildings.filter(b =>
-    b.name.toLowerCase().includes(q) ||
-    (b.designer && b.designer.toLowerCase().includes(q)) ||
-    (b.place && b.place.toLowerCase().includes(q)) ||
-    (b.usage && b.usage.toLowerCase().includes(q))
-  ).slice(0, 6);
-  if (!matches.length) { sresults.classList.remove('open'); return; }
-  sresults.innerHTML = matches.map(b => `
-    <div class="sri" data-idx="${b._idx}">
-      <span class="sri-flag">🏛</span>
-      <div>
-        <div class="sri-name">${b.name}</div>
-        <div class="sri-sub">${b.place || ''} ${b.year ? '· '+b.year : ''}</div>
-      </div>
-    </div>`).join('');
-  sresults.classList.add('open');
-  sresults.querySelectorAll('.sri').forEach(el => {
-    el.addEventListener('click', () => {
-      const idx = +el.dataset.idx;
-      st.selectedBldg = idx;
-      showBldgPanel(idx);
-      const b = st.buildings[idx];
-      animateTo(Math.max(st.scale, 12), b.lng, b.lat);
-      render();
-      sresults.classList.remove('open');
-      sinput.value = '';
-    });
-  });
-});
-sinput.addEventListener('blur', () => setTimeout(() => sresults.classList.remove('open'), 200));
-sinput.addEventListener('focus', () => sinput.value && sresults.classList.add('open'));
-
-document.addEventListener('keydown',e=>{
-  if (e.key==='Escape'){
-    st.selectedBldg=null; hideBldgPanel();
-    sresults.classList.remove('open'); render();
-  }
-  if ((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();sinput.focus();}
-  if (e.key==='+'||e.key==='=') zoomAt(1.2,canvas.width/2,canvas.height/2);
-  if (e.key==='-') zoomAt(0.83,canvas.width/2,canvas.height/2);
+// ── キーボード ───────────────────────────────────────
+// ※ 検索・絞り込み・一覧は ui.js が担当
+document.addEventListener('keydown', e => {
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target.tagName || ''));
+  if (e.key === 'Escape' && !typing) { hideClusterPop(); if (st.selectedBldg !== null) { hideBldgPanel(); render(); } }
+  if (typing) return;
+  if (e.key === '+' || e.key === '=') zoomAt(1.2, canvas.width/2, canvas.height/2);
+  if (e.key === '-') zoomAt(0.83, canvas.width/2, canvas.height/2);
 });
 
 // ── Compute polygon centroid ─────────────────────────
@@ -1114,6 +1323,7 @@ async function loadMap() {
   // Hide loader
   const loader = document.getElementById('loading');
   loader.classList.add('done');
+  hooks.mapLoaded();
 
   // Init canvas
   resize();
@@ -1127,6 +1337,7 @@ async function loadMap() {
     st.scale = 0.5 + (1-0.5)*e;
     _doRender();
     if (t<1) requestAnimationFrame(intro);
+    else { _mapReady = true; checkReady(); }
   }
   requestAnimationFrame(intro);
 }
@@ -1163,12 +1374,23 @@ function parseCSVText(text) {
       usage: (cols[2]||'').trim(), year: (cols[3]||'').trim(),
       designer: (cols[4]||'').trim(), place: (cols[5]||'').trim(),
       lat, lng, image: (cols[7]||'').trim(),
-      searchName: (cols[8]||'').trim(),
+      searchName: (cols[8]||'').trim(),   // 9列目: Googleマップ検索・建物検索用の英語名など
+      memo: (cols[9]||'').trim(),         // 10列目: 座標メモ（「概算」を含むと概算ピン表示）
+      hidden: false,
     });
+    const nb = buildings[buildings.length - 1];
+    nb.cat = categorize(nb.usage);
+    nb.yearNum = parseYear(nb.year);
+    nb.approx = /概算|要確認|仮置き/.test(nb.memo);
   }
   console.log(`建築物: ${buildings.length} 件`);
   st.buildings = buildings;
+  st.selectedBldg = null; st.hoveredBldg = null;
+  document.getElementById('bldg-panel').classList.add('hidden');
   // ラベル更新
   document.getElementById('csv-label').childNodes[1].textContent = ` ${buildings.length}件読込済`;
+  _dataReady = true;
+  hooks.dataLoaded();
   render();
+  checkReady();
 }

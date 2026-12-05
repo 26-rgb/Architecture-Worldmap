@@ -26,9 +26,39 @@
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
-        <input type="text" id="search-input" placeholder="建築物を検索 (Ctrl+K)..." autocomplete="off"/>
-        <div id="search-results"></div>
+        <input type="search" id="search-input" aria-label="検索" role="combobox" aria-expanded="false" aria-controls="search-results" placeholder="建築物・設計者・場所を検索 ( / )" autocomplete="off"/>
+        <div id="search-results" role="listbox"></div>
       </div>
+    </div>
+
+    <!-- 絞り込みバー -->
+    <div id="filterbar">
+      <button class="fbtn" data-facet="cat"><span class="flabel">用途</span><span class="fbadge"></span><span class="fcaret">▾</span></button>
+      <button class="fbtn" data-facet="era"><span class="flabel">年代</span><span class="fbadge"></span><span class="fcaret">▾</span></button>
+      <button class="fbtn" data-facet="reg"><span class="flabel">地域</span><span class="fbadge"></span><span class="fcaret">▾</span></button>
+      <div id="ftags"></div>
+      <div id="fstat"><b id="fstat-n">0</b><span> / <span id="fstat-total">0</span>件</span></div>
+      <button class="fbtn ghost hidden" id="fclear">解除</button>
+      <button class="fbtn" id="btn-list" aria-pressed="false">☰ 一覧</button>
+    </div>
+    <div id="fmenu" class="hidden" role="menu"></div>
+
+    <!-- 一覧パネル -->
+    <div id="list-panel" class="hidden">
+      <div id="list-head">
+        <div id="list-title"><span id="list-title-text">一覧</span><span id="list-count"></span></div>
+        <button id="list-close" aria-label="閉じる">✕</button>
+      </div>
+      <div id="list-tools">
+        <select id="list-sort" aria-label="並び順">
+          <option value="near">画面の中心に近い順</option>
+          <option value="year">竣工年が古い順</option>
+          <option value="yearDesc">竣工年が新しい順</option>
+          <option value="name">名前順</option>
+        </select>
+        <label id="list-inview-wrap"><input type="checkbox" id="list-inview" checked> 表示範囲のみ</label>
+      </div>
+      <div id="list-body"></div>
     </div>
 
     <div id="controls">
@@ -59,6 +89,7 @@
         <img id="bldg-image" src="" alt="" />
       </div>
       <div id="bldg-body">
+        <div id="bldg-cat"></div>
         <div id="bldg-no"></div>
         <h2 id="bldg-name"></h2>
         <div id="bldg-grid">
@@ -68,6 +99,7 @@
           <div class="info-item"><div class="info-label">場所</div><div class="info-value" id="bldg-place"></div></div>
         </div>
         <div id="bldg-coords"></div>
+        <div id="bldg-note"></div>
         <a id="bldg-gmap" href="#" target="_blank" rel="noopener noreferrer">
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="currentColor"/>
@@ -75,10 +107,15 @@
           Google Maps で開く（名前検索）
         </a>
         <a id="bldg-gmap-coord" class="gmap-sub" href="#" target="_blank" rel="noopener noreferrer">座標の位置を確認</a>
+        <div id="bldg-actions">
+          <button id="bldg-same" class="pbtn" type="button">同じ設計者の作品</button>
+          <button id="bldg-share" class="pbtn" type="button">🔗 リンクをコピー</button>
+        </div>
       </div>
     </div>
 
     <div id="tooltip"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
     <div id="scalebar"><div id="scalebar-line"></div><div id="scalebar-label"></div></div>
     <div id="coords-display">Lat: 0.00°  Lng: 0.00°</div>
 
@@ -94,5 +131,6 @@
 
   <canvas id="map-canvas"></canvas>
   <script src="map.js"></script>
+  <script src="ui.js"></script>
 </body>
 </html>
