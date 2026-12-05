@@ -1012,6 +1012,12 @@ function googleMapsSearchUrl(b) {
   // /search/<語>/@緯度,経度,ズーム : 検索結果を座標付近に限定する（位置指定なしだと現在地=日本の店舗が優先される）
   return `https://www.google.com/maps/search/${q}/@${b.lat},${b.lng},16z?hl=ja`;
 }
+function googleEarthUrl(b) {
+  const cleanName = b.name.replace(/[（(].*?[）)]/g, ' ').replace(/\s+/g, ' ').trim();
+  const enName = (b.name.match(/[（(]([A-Za-z0-9 .'&\-]+)[）)]/) || [])[1];
+  const q = encodeURIComponent(b.searchName || enName || cleanName);
+  return `https://earth.google.com/web/search/${q}/@${b.lat},${b.lng},0a,800d,35y,0h,45t,0r`;
+}
 function showBldgPanel(i) {
   const b = st.buildings[i];
   const cat = CAT_BY_KEY[b.cat] || CAT_OTHER;
@@ -1036,6 +1042,9 @@ function showBldgPanel(i) {
   const gmapEl = document.getElementById('bldg-gmap');
   gmapEl.href = googleMapsSearchUrl(b);
   gmapEl.style.display = 'flex';
+  // Google Earth（Web版）: 名前で検索しつつ、座標の位置にカメラを置く（検索に失敗しても座標付近が開く）
+  const earthEl = document.getElementById('bldg-earth');
+  earthEl.href = googleEarthUrl(b);
   const gcoordEl = document.getElementById('bldg-gmap-coord');
   gcoordEl.href = `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`;
   gcoordEl.style.display = 'flex';
