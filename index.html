@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <meta name="theme-color" content="#0a1525">
   <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 </head>
 <body>
@@ -139,7 +140,11 @@
   </div>
 
   <canvas id="map-canvas"></canvas>
+  <div id="detail-map"></div>
+  <canvas id="map-top"></canvas>
+  <div id="attribution"></div>
   <script src="map.js"></script>
   <script src="ui.js"></script>
+  <script src="detail.js"></script>
 </body>
 </html>

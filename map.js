@@ -3,7 +3,11 @@
 // ═══════════════════════════════════════════════════════
 
 const canvas = document.getElementById('map-canvas');
-const ctx = canvas.getContext('2d');
+let ctx = canvas.getContext('2d');
+const topCanvas = document.getElementById('map-top');
+const topCtx = topCanvas ? topCanvas.getContext('2d') : null;
+const baseCtx = ctx;
+function mapBase() { return Math.min(canvas.width, canvas.height) * 0.78; }
 
 // ── Country metadata (ISO numeric → info) ────────────
 const COUNTRY_INFO = {
@@ -214,6 +218,7 @@ function parseYear(str) {
 function resize() {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
+  if (topCanvas) { topCanvas.width = canvas.width; topCanvas.height = canvas.height; }
   st.paths.clear();
   st.pathCacheKey = '';
   generateStars();
@@ -240,7 +245,7 @@ const MAP_LNG_RANGE = MAP_LNG_MAX - MAP_LNG_MIN; // 380
 function project(lng, lat) {
   const W = canvas.width, H = canvas.height;
   // X: -180°が左端、+200°が右端になるようスケール
-  const base = Math.min(W, H) * 0.78;
+  const base = mapBase();
   const totalW = base * (MAP_LNG_RANGE / 360); // 380/360 倍の幅
   // 中心経度 = (200 + (-180)) / 2 = 10°
   const centerLng = (MAP_LNG_MIN + MAP_LNG_MAX) / 2;
@@ -249,19 +254,19 @@ function project(lng, lat) {
   const x = cx + ((lng - centerLng) / (MAP_LNG_RANGE / 2)) * (totalW / 2) * st.scale;
   const latr = Math.max(-1.484, Math.min(1.484, lat * Math.PI / 180));
   const merc = Math.log(Math.tan(Math.PI / 4 + latr / 2));
-  const y = cy - merc * (base / (Math.PI * 2)) * st.scale * 1.5;
+  const y = cy - merc * (base / (Math.PI * 2)) * st.scale;
   return [x, y];
 }
 
 function unproject(x, y) {
   const W = canvas.width, H = canvas.height;
-  const base = Math.min(W, H) * 0.78;
+  const base = mapBase();
   const totalW = base * (MAP_LNG_RANGE / 360);
   const centerLng = (MAP_LNG_MIN + MAP_LNG_MAX) / 2;
   const cx = W / 2 + st.offsetX;
   const cy = H / 2 + st.offsetY;
   const lng = centerLng + ((x - cx) / ((totalW / 2) * st.scale)) * (MAP_LNG_RANGE / 2);
-  const merc = -(y - cy) / ((base / (Math.PI * 2)) * st.scale * 1.5);
+  const merc = -(y - cy) / ((base / (Math.PI * 2)) * st.scale);
   const latr = 2 * Math.atan(Math.exp(merc)) - Math.PI / 2;
   return [lng, latr * 180 / Math.PI];
 }
@@ -401,8 +406,11 @@ function _doRender() {
 
   // 都市マーカー非表示
 
-  // 建築物マーカー描画
-  drawBuildings(dark);
+  // 建築物マーカー描画（詳細地図レイヤーの上に出すため、別キャンバスへ）
+  if (topCtx) {
+    topCtx.clearRect(0, 0, W, H);
+    ctx = topCtx; drawBuildings(dark); ctx = baseCtx;
+  } else drawBuildings(dark);
 
   updateScaleBar();
   hooks.viewChanged();
@@ -654,15 +662,16 @@ function hitTestItem(mx, my) {
   return null;
 }
 function updateScaleBar() {
-  const base = Math.min(canvas.width, canvas.height) * 0.78;
+  const base = mapBase();
   const totalW = base * (MAP_LNG_RANGE / 360);
   const degPerPx = MAP_LNG_RANGE / (totalW * st.scale);
-  const kmPerPx = degPerPx * 111.32;
-  const targets = [20000,10000,5000,2000,1000,500,200,100,50,20,10,5];
-  const target = targets.find(k => k/kmPerPx < 200) || 5;
+  const latC = unproject(canvas.width / 2, canvas.height / 2)[1];
+  const kmPerPx = degPerPx * 111.32 * Math.cos(latC * Math.PI / 180);
+  const targets = [20000,10000,5000,2000,1000,500,200,100,50,20,10,5,2,1,0.5,0.2,0.1,0.05,0.02,0.01];
+  const target = targets.find(k => k/kmPerPx < 200) || 0.01;
   const px = target / kmPerPx;
   document.getElementById('scalebar-line').style.width = Math.round(px)+'px';
-  document.getElementById('scalebar-label').textContent = target>=1000 ? `${target/1000}千km` : `${target}km`;
+  document.getElementById('scalebar-label').textContent = target>=1000 ? `${target/1000}千km` : target>=1 ? `${target}km` : `${Math.round(target*1000)}m`;
 }
 
 // ── Hit test ─────────────────────────────────────────
@@ -859,14 +868,14 @@ function updateZoomLabel() {
 
 // 経緯度 ⇄ 「a空間」（scale=1・offset=0 のときの、画面中心からのpx座標）
 function aOf(lng, lat) {
-  const base = Math.min(canvas.width, canvas.height) * 0.78;
+  const base = mapBase();
   const latr = Math.max(-1.484, Math.min(1.484, lat * Math.PI / 180));
   const merc = Math.log(Math.tan(Math.PI / 4 + latr / 2));
-  return [(lng - 10) * base / 360, -merc * (base / (Math.PI * 2)) * 1.5];
+  return [(lng - 10) * base / 360, -merc * (base / (Math.PI * 2))];
 }
 function lngLatOfA(ax, ay) {
-  const base = Math.min(canvas.width, canvas.height) * 0.78;
-  const merc = -ay / ((base / (Math.PI * 2)) * 1.5);
+  const base = mapBase();
+  const merc = -ay / ((base / (Math.PI * 2)));
   return [10 + ax * 360 / base, (2 * Math.atan(Math.exp(merc)) - Math.PI / 2) * 180 / Math.PI];
 }
 
@@ -929,7 +938,7 @@ function fitBounds(pts, opts = {}) {
   }
   const sx = Math.max(x1 - x0, 1e-6), sy = Math.max(y1 - y0, 1e-6);
   let sc = Math.min(aw / sx, ah / sy) * 0.8;
-  sc = Math.max(0.6, Math.min(opts.maxScale || FOCUS_SCALE, sc));
+  sc = Math.max(0.6, Math.min(opts.maxScale || focusScale(), sc));
   const [lng, lat] = lngLatOfA((x0 + x1) / 2, (y0 + y1) / 2);
   flyTo(lng, lat, sc, opts);
 }
@@ -948,12 +957,15 @@ function viewCenter() {
 }
 
 // ── 建築物の選択・まとまりの展開 ───────────────────
-const FOCUS_SCALE = 80;   // 建築物にフォーカスしたときの拡大率
+// 建築物にフォーカスしたときの拡大率。詳細地図が使えるときは街区が見える深さまで寄る
+function focusScale() {
+  return (window.DETAIL && window.DETAIL.ok) ? 512 * Math.pow(2, 14.2) / mapBase() : 80;
+}
 function selectBuilding(i, opts = {}) {
   st.selectedBldg = i;
   showBldgPanel(i);
   const b = st.buildings[i];
-  if (opts.fly) flyTo(b.lng, b.lat, Math.max(st.scale, FOCUS_SCALE));
+  if (opts.fly) flyTo(b.lng, b.lat, Math.max(st.scale, focusScale()));
   hooks.selectionChanged();
   render();
 }
@@ -1210,6 +1222,7 @@ function maybeChangeResolution() {
   const needed = neededResLevel();
   if (needed === resLevel || resLoading) return;
 
+  if (needed > resLevel && window.DETAIL && window.DETAIL.live) return;  // 詳細地図が国境も描くので10mは不要
   resLoading = true;
 
   if (needed > resLevel) {

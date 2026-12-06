@@ -850,7 +850,7 @@ function applyHash() {
     if (st.buildings[bi].hidden) { clearFilters(true); }
     selectBuilding(bi);
     if (v.length === 3 && v.every(isFinite)) setView(v[1], v[0], v[2]);
-    else flyTo(st.buildings[bi].lng, st.buildings[bi].lat, FOCUS_SCALE, { dur: 900 });
+    else flyTo(st.buildings[bi].lng, st.buildings[bi].lat, focusScale(), { dur: 900 });
   } else if (v.length === 3 && v.every(isFinite)) setView(v[1], v[0], v[2]);
   else if (anyFilter()) fitVisible();
   hashReady = true;

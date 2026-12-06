@@ -251,3 +251,11 @@ mark{background:rgba(251,191,36,.38);color:inherit;border-radius:3px;padding:0 1
 .fm-search{margin:0 4px 6px;padding:8px 12px;border-radius:10px;border:1px solid var(--ui-border);background:rgba(59,130,246,.08);color:var(--text);font:13px 'Syne',sans-serif;outline:none}
 .fm-search:focus{border-color:var(--accent)}
 .fm-list{overflow-y:auto;max-height:min(56vh,440px);padding:2px 0}
+
+/* ── 詳細地図レイヤー（川・道路・建物・地名） ── */
+#detail-map{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;visibility:hidden;z-index:1;background:transparent}
+#map-top{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#detail-map .maplibregl-canvas{outline:none}
+#attribution{position:fixed;left:50%;transform:translateX(-50%);bottom:3px;z-index:12;display:none;font-size:10px;line-height:1.4;color:var(--muted,#8aa0c0);background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:6px;padding:1px 8px;white-space:nowrap;backdrop-filter:blur(8px)}
+#attribution a{color:inherit;text-decoration:underline;margin-right:4px}
+@media (max-width:700px){#attribution{font-size:9px;max-width:calc(100vw - 16px);overflow:hidden}}
