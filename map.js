@@ -890,8 +890,8 @@ function freeArea() {
     const rc = el.getBoundingClientRect();
     if (!rc.width) continue;
     if (mobile) b = Math.max(b, H - rc.top + 12);
-    else if (id === 'bldg-panel') r = Math.max(r, W - rc.left + 16);   // 詳細パネルは右側
-    else l = Math.max(l, rc.right + 16);                                // 一覧は左側
+    else if (id === 'bldg-panel') l = Math.max(l, rc.right + 16);   // 詳細パネルは左側
+    else r = Math.max(r, W - rc.left + 16);                             // 一覧は右側
   }
   return { l, r, t, b, W, H };
 }

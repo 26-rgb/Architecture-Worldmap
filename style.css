@@ -121,8 +121,8 @@ body.drag{cursor:grabbing!important}
 #header{z-index:30}
 
 /* 詳細パネルは右側へ（左側は一覧パネルが使う） */
-#bldg-panel{left:auto;right:84px;width:310px;z-index:16}
-#bldg-panel.hidden{transform:translateY(-50%) translateX(16px)}
+#bldg-panel{left:18px;right:auto;width:310px;z-index:16}
+#bldg-panel.hidden{transform:translateY(-50%) translateX(-16px)}
 #bldg-cat{display:inline-flex;align-items:center;gap:7px;font-size:10px;font-weight:700;color:var(--cat,var(--accent));border:1px solid var(--cat,var(--accent));border-radius:999px;padding:2px 10px 2px 8px;margin-bottom:8px}
 #bldg-cat::before{content:'';width:6px;height:6px;background:var(--cat,var(--accent));transform:rotate(45deg)}
 #bldg-note{display:none;margin:0 0 10px;font-size:11px;line-height:1.55;color:#d97706;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.32);border-radius:9px;padding:7px 10px}
@@ -176,7 +176,7 @@ mark{background:rgba(251,191,36,.38);color:inherit;border-radius:3px;padding:0 1
 .fn{font-family:'Space Mono',monospace;font-size:11px;color:var(--text-dim)}
 
 /* 一覧パネル（左） */
-#list-panel{position:absolute;left:18px;top:128px;bottom:64px;width:320px;display:flex;flex-direction:column;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:18px;backdrop-filter:blur(20px);box-shadow:0 16px 48px rgba(0,0,0,.4);overflow:hidden;z-index:15}
+#list-panel{position:absolute;left:auto;right:84px;top:128px;bottom:64px;width:320px;display:flex;flex-direction:column;background:var(--ui-bg);border:1px solid var(--ui-border);border-radius:18px;backdrop-filter:blur(20px);box-shadow:0 16px 48px rgba(0,0,0,.4);overflow:hidden;z-index:15}
 #list-panel.hidden{display:none}
 #list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 12px 6px 16px}
 #list-title{display:flex;flex-direction:column;gap:2px;min-width:0}

@@ -61,9 +61,14 @@
   }
 
   function prepareStyle(style, p) {
-    style.layers = style.layers.filter(l => !/^poi|housenumber/.test(l.id) && l['source-layer'] !== 'poi' && l['source-layer'] !== 'housenumber');
+    // 道路標識（白い四角のアイコン）などアイコン付きの記号レイヤーは使わない
+    style.layers = style.layers.filter(l => !/shield|^poi|housenumber/.test(l.id) && l['source-layer'] !== 'poi' && l['source-layer'] !== 'housenumber');
     for (const l of style.layers) {
       Object.assign(l.paint = l.paint || {}, paintFor(l, p));
+      if (l.type === 'symbol' && l.layout) {
+        // 文字の背景に出る四角（アイコン／標識画像）を描かない
+        delete l.layout['icon-image']; delete l.layout['icon-text-fit']; delete l.layout['icon-text-fit-padding'];
+      }
       if (l.type === 'symbol' && l.layout && l.layout['text-field']) {
         // 日本語名を優先、なければ現地名
         l.layout['text-field'] = ['coalesce', ['get', 'name:ja'], ['get', 'name:nonlatin'], ['get', 'name']];
