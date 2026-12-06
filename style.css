@@ -244,3 +244,10 @@ mark{background:rgba(251,191,36,.38);color:inherit;border-radius:3px;padding:0 1
 #bldg-earth{display:flex;align-items:center;gap:6px;margin-top:6px;padding:7px 12px;border-radius:10px;background:rgba(59,130,246,.10);border:1px solid rgba(59,130,246,.22);color:var(--accent);font-size:11px;font-weight:700;text-decoration:none;transition:background .18s,border-color .18s}
 #bldg-earth:hover{background:rgba(59,130,246,.22);border-color:rgba(59,130,246,.45)}
 #bldg-earth svg{width:14px;height:14px;flex-shrink:0}
+
+/* 設計者メニュー（検索付き・縦に長いリスト） */
+#fmenu.wide{width:340px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;overflow:hidden}
+#fmenu.wide.hidden{display:none}
+.fm-search{margin:0 4px 6px;padding:8px 12px;border-radius:10px;border:1px solid var(--ui-border);background:rgba(59,130,246,.08);color:var(--text);font:13px 'Syne',sans-serif;outline:none}
+.fm-search:focus{border-color:var(--accent)}
+.fm-list{overflow-y:auto;max-height:min(56vh,440px);padding:2px 0}

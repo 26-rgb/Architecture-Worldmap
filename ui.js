@@ -15,39 +15,88 @@ const isMobile = () => window.innerWidth <= 700;
 // terms のどれかが「設計者」欄に含まれれば同じ人として扱い、検索や絞り込みで一括表示します。
 // 英字の語は単語境界で判定（"oma" が "Roma" に当たらない）。
 const DESIGNER_ALIASES = [
-  { id:'koolhaas',  label:'レム・コールハース／OMA', terms:['レム・コールハース','コールハース','rem koolhaas','koolhaas','oma'] },
-  { id:'tange',     label:'丹下健三',               terms:['丹下健三','kenzo tange','tange'] },
-  { id:'kurokawa',  label:'黒川紀章',               terms:['黒川紀章','kisho kurokawa','kurokawa'] },
-  { id:'corbusier', label:'ル・コルビュジエ',       terms:['ル・コルビュジエ','コルビュジエ','le corbusier','corbusier'] },
-  { id:'yamamoto',  label:'山本理顕',               terms:['山本理顕','riken yamamoto'] },
-  { id:'ando',      label:'安藤忠雄',               terms:['安藤忠雄','tadao ando','ando'] },
-  { id:'kuma',      label:'隈研吾',                 terms:['隈研吾','kengo kuma','kuma'] },
-  { id:'ito',       label:'伊東豊雄',               terms:['伊東豊雄','toyo ito'] },
-  { id:'sanaa',     label:'妹島和世・西沢立衛／SANAA', terms:['妹島和世','西沢立衛','sanaa','sejima','nishizawa'] },
-  { id:'maki',      label:'槇文彦',                 terms:['槇文彦','fumihiko maki'] },
-  { id:'isozaki',   label:'磯崎新',                 terms:['磯崎新','arata isozaki','isozaki'] },
-  { id:'ban',       label:'坂茂',                   terms:['坂茂','shigeru ban'] },
-  { id:'fujimoto',  label:'藤本壮介',               terms:['藤本壮介','sou fujimoto','fujimoto'] },
-  { id:'taniguchi', label:'谷口吉生',               terms:['谷口吉生','yoshio taniguchi','taniguchi'] },
-  { id:'kikutake',  label:'菊竹清訓',               terms:['菊竹清訓','kiyonori kikutake'] },
-  { id:'raymond',   label:'アントニン・レーモンド', terms:['レーモンド','antonin raymond'] },
-  { id:'hadid',     label:'ザハ・ハディド',         terms:['ザハ・ハディド','zaha hadid','hadid'] },
-  { id:'gehry',     label:'フランク・ゲーリー',     terms:['フランク・ゲーリー','ゲーリー','frank gehry','gehry'] },
-  { id:'wright',    label:'フランク・ロイド・ライト', terms:['フランク・ロイド・ライト','ロイド・ライト','frank lloyd wright'] },
-  { id:'mies',      label:'ミース・ファン・デル・ローエ', terms:['ミース・ファン・デル・ローエ','ミース','mies van der rohe','mies'] },
-  { id:'gaudi',     label:'アントニ・ガウディ',     terms:['アントニ・ガウディ','ガウディ','antoni gaudi','gaudi'] },
-  { id:'foster',    label:'ノーマン・フォスター／Foster + Partners', terms:['ノーマン・フォスター','foster'] },
-  { id:'piano',     label:'レンゾ・ピアノ',         terms:['レンゾ・ピアノ','renzo piano'] },
-  { id:'herzog',    label:'ヘルツォーク＆ド・ムーロン', terms:['ヘルツォーク','herzog'] },
-  { id:'calatrava', label:'サンティアゴ・カラトラバ', terms:['カラトラバ','calatrava'] },
-  { id:'chipper',   label:'デイヴィッド・チッパーフィールド', terms:['チッパーフィールド','chipperfield'] },
-  { id:'nouvel',    label:'ジャン・ヌーヴェル',     terms:['ジャン・ヌーヴェル','jean nouvel'] },
-  { id:'som',       label:'SOM',                    terms:['som','skidmore owings','スキッドモア'] },
-  { id:'lacaton',   label:'ラカトン＆ヴァッサル',   terms:['ラカトン','lacaton','vassal'] },
-  { id:'mvrdv',     label:'MVRDV',                  terms:['mvrdv'] },
-  { id:'grafton',   label:'Grafton Architects',     terms:['grafton'] },
-  { id:'nikken',    label:'日建設計',               terms:['日建設計','nikken sekkei'] },
-];
+  // [id, 表示名, 一致させる語...]  語は「設計者」欄に含まれていれば一致（英字の語は単語単位）
+  ['koolhaas','レム・コールハース／OMA','レム・コールハース','コールハース','rem koolhaas','koolhaas','oma'],
+  ['tange','丹下健三','丹下健三','丹下都市建築設計','kenzo tange','tange'],
+  ['kurokawa','黒川紀章','黒川紀章','kisho kurokawa','kurokawa'],
+  ['corbusier','ル・コルビュジエ','ル・コルビュジエ','コルビュジエ','le corbusier','corbusier'],
+  ['yamamoto','山本理顕','山本理顕','riken yamamoto'],
+  ['ando','安藤忠雄','安藤忠雄','tadao ando','ando'],
+  ['kuma','隈研吾','隈研吾','kengo kuma','kuma'],
+  ['ito','伊東豊雄','伊東豊雄','toyo ito'],
+  ['sanaa','妹島和世・西沢立衛／SANAA','妹島和世','西沢立衛','sanaa','sejima','nishizawa'],
+  ['maki','槇文彦','槇文彦','fumihiko maki'],
+  ['isozaki','磯崎新','磯崎新','arata isozaki','isozaki'],
+  ['ban','坂茂','坂茂','shigeru ban'],
+  ['fujimoto','藤本壮介','藤本壮介','sou fujimoto','fujimoto'],
+  ['taniguchi','谷口吉生','谷口吉生','yoshio taniguchi','taniguchi'],
+  ['kikutake','菊竹清訓','菊竹清訓','kiyonori kikutake'],
+  ['yoshimura','吉村順三','吉村順三','junzo yoshimura'],
+  ['fujimori','藤森照信','藤森照信','terunobu fujimori'],
+  ['horiguchi','堀口捨己','堀口捨己','sutemi horiguchi'],
+  ['hara','原広司','原広司','hiroshi hara'],
+  ['raymond','アントニン・レーモンド','レーモンド','antonin raymond'],
+  ['nikken','日建設計','日建設計','nikken sekkei'],
+  ['mitsubishi','三菱地所設計','三菱地所設計'],
+  ['zozosekkei','象設計集団','象設計集団'],
+  ['hadid','ザハ・ハディド','ザハ・ハディド','zaha hadid','hadid'],
+  ['gehry','フランク・ゲーリー','フランク・ゲーリー','ゲーリー','frank gehry','gehry'],
+  ['wright','フランク・ロイド・ライト','フランク・ロイド・ライト','ロイド・ライト','frank lloyd wright'],
+  ['mies','ミース・ファン・デル・ローエ','ミース・ファン・デル・ローエ','ミース','mies van der rohe','mies'],
+  ['gaudi','アントニ・ガウディ','アントニ・ガウディ','ガウディ','antoni gaudi','gaudi'],
+  ['foster','ノーマン・フォスター／Foster + Partners','ノーマン・フォスター','フォスター','foster'],
+  ['piano','レンゾ・ピアノ','レンゾ・ピアノ','renzo piano'],
+  ['rogers','リチャード・ロジャース','リチャード・ロジャース','richard rogers','rogers stirk harbour'],
+  ['herzog','ヘルツォーク＆ド・ムーロン','ヘルツォーク','ド・ムーロン','herzog','de meuron'],
+  ['calatrava','サンティアゴ・カラトラバ','カラトラバ','calatrava'],
+  ['chipper','デイヴィッド・チッパーフィールド','チッパーフィールド','chipperfield'],
+  ['nouvel','ジャン・ヌーヴェル','ジャン・ヌーヴェル','ヌーヴェル','jean nouvel'],
+  ['som','SOM（スキッドモア・オーウィングズ＆メリル）','som','skidmore','スキッドモア'],
+  ['lacaton','ラカトン＆ヴァッサル','ラカトン','ヴァッサル','lacaton','vassal'],
+  ['mvrdv','MVRDV','mvrdv'],
+  ['grafton','Grafton Architects','grafton'],
+  ['niemeyer','オスカー・ニーマイヤー','ニーマイヤー','ニーマイアー','oscar niemeyer','niemeyer'],
+  ['pei','イオ・ミン・ペイ','イオ・ミン・ペイ','ieoh ming pei','i. m. pei','i.m. pei','pei'],
+  ['johnson','フィリップ・ジョンソン','フィリップ・ジョンソン','philip johnson'],
+  ['big','BIG（ビャルケ・インゲルス）','big','bjarke ingels','ビャルケ'],
+  ['aalto','アルヴァ・アアルト','アルヴァ・アアルト','アアルト','alvar aalto','aalto'],
+  ['libeskind','ダニエル・リベスキンド','リベスキンド','libeskind'],
+  ['kahn','ルイス・カーン','ルイス・カーン','louis kahn','louis i. kahn'],
+  ['liu','劉家琨','劉家琨','liu jiakun'],
+  ['gropius','ヴァルター・グロピウス','グロピウス','gropius'],
+  ['scarpa','カルロ・スカルパ','スカルパ','scarpa'],
+  ['doshi','バルクリシュナ・ドーシ','ドーシ','doshi'],
+  ['erskine','ラルフ・アースキン','アースキン','erskine'],
+  ['utzon','ヨーン・ウツソン','ウツソン','ウッツォン','utzon'],
+  ['loos','アドルフ・ロース','アドルフ・ロース','adolf loos'],
+  ['wangshu','王澍','王澍','wang shu'],
+  ['barragan','ルイス・バラガン','バラガン','barragan'],
+  ['aravena','アレハンドロ・アラベナ／ELEMENTAL','アラベナ','aravena','elemental'],
+  ['murcutt','グレン・マーカット','マーカット','murcutt'],
+  ['radic','スミルハン・ラディッチ','ラディッチ','radic'],
+  ['stirling','ジェームズ・スターリング','スターリング','james stirling'],
+  ['kere','ディエベド・フランシス・ケレ','ディエベド','diebedo','kere'],
+  ['mendes','パウロ・メンデス・ダ・ロシャ','メンデス・ダ・ロシャ','mendes da rocha'],
+  ['rossi','アルド・ロッシ','アルド・ロッシ','aldo rossi'],
+  ['bardi','リナ・ボ・バルディ','ボ・バルディ','bo bardi'],
+  ['kpf','KPF（コーン・ペダーセン・フォックス）','kohn pedersen fox','kpf','コーン・ペダーセン・フォックス'],
+  ['ricciotti','ルディ・リッチョッティ','rudy ricciotti','リッチョッティ'],
+  ['safdie','モシェ・サフディ','safdie','サフディ'],
+  ['heatherwick','Heatherwick Studio','heatherwick','ヘザウィック'],
+  ['snohetta','Snøhetta','snøhetta','snohetta','スノヘッタ'],
+  ['mecanoo','Mecanoo','mecanoo'],
+  ['mad','MAD Architects','mad architects','ma yansong','マ・ヤンソン'],
+  ['dsr','Diller Scofidio + Renfro','ds+r','diller scofidio'],
+  ['holl','スティーブン・ホール','steven holl','スティーブン・ホール'],
+  ['horta','ヴィクトール・オルタ','victor horta','オルタ'],
+  ['taut','ブルーノ・タウト','ブルーノ・タウト','bruno taut'],
+  ['behrens','ペーター・ベーレンス','ベーレンス','behrens'],
+  ['schinkel','カール・フリードリヒ・シンケル','シンケル','schinkel'],
+  ['terragni','ジュゼッペ・テラーニ','テラーニ','terragni'],
+  ['melnikov','コンスタンチン・メルニコフ','メルニコフ','melnikov'],
+  ['juvarra','フィリッポ・ユヴァッラ','ユヴァッラ','juvarra'],
+  ['perrault','ドミニク・ペロー','ドミニク・ペロー','dominique perrault'],
+].map(([id, label, ...terms]) => ({ id, label, terms }));
 
 const ERAS = [
   { key:'e0', label:'〜1499年（古代・中世）', test: y => y < 1500 },
@@ -231,6 +280,32 @@ function prefectureOf(place) {
 }
 const sameCountry = (a, b) => a === b || SAME_GROUPS.some(g => g.includes(a) && g.includes(b));
 
+
+// 設計者欄 → 設計者キーの配列。
+//  ・別名表にある人は 'g:id' に統合（表記ゆれ・英語名・事務所名をまとめる）
+//  ・別名表に無い人も、「／ ＋ 、」で区切られた複数名を1人ずつ 'd:名前' として拾う（自動で選択肢が増える）
+const DES_JUNK = /^(partners?|associates?|and|co\.?|ltd\.?|inc\.?|不明|不詳|—|-|他|ほか|など)$/i;
+const DES_SUFFIX = /(建築都市設計事務所|建築設計事務所|建築研究所|設計事務所|設計工場|設計チーム|設計団|設計系譜|アーキテクツ|\s+architects?|\s+associates|\s+and associates)$/i;
+function designerKeys(designer, txt) {
+  const keys = [];
+  const add = k => { if (!keys.includes(k)) keys.push(k); };
+  const raw = String(designer || '').normalize('NFKC').trim();
+  if (!raw || /^(不明|不詳|—|-)$/.test(raw)) return keys;
+  for (const g of ALIAS) if (g.matchers.some(m => m(txt))) add('g:' + g.id);
+  // かっこ内は補足（役割・別名・人名の列挙）なので、区切りで分解する前に外す
+  let main = raw.replace(/[（(][^）)]*[）)]/g, ' ').trim();
+  if (!main) main = raw.replace(/[（()）]/g, ' ').trim();
+  for (let part of main.split(/[／/＋+、,，;；]/)) {
+    part = part.replace(/(ほか|など)$/, '').trim();
+    const pt = { lower: lowerNFKC(part), norm: norm(part) };
+    if (ALIAS.some(g => g.matchers.some(m => m(pt)))) continue;        // 別名表の人は上で追加済み
+    part = part.replace(DES_SUFFIX, '').trim();
+    if (!part || DES_JUNK.test(part) || /^[A-Za-z]{1,2}$/.test(part)) continue;   // "DS+R" の断片などは捨てる
+    add('d:' + part);
+  }
+  return keys;
+}
+
 let enrichedFor = null;
 function enrich() {
   if (!st.buildings.length) return;
@@ -262,9 +337,7 @@ function enrich() {
     }
     // 設計者キー
     const txt = { lower: lowerNFKC(b.designer), norm: norm(b.designer) };
-    b.desKeys = [];
-    for (const g of ALIAS) if (g.matchers.some(m => m(txt))) b.desKeys.push('g:' + g.id);
-    if (!b.desKeys.length && b.designer && !/^(不明|不詳|—|-)$/.test(b.designer)) b.desKeys.push('d:' + b.designer);
+    b.desKeys = designerKeys(b.designer, txt);
     // 検索用
     const en = (b.name.match(/[（(]([A-Za-z0-9 .'&\-]+)[）)]/) || [])[1] || '';
     const aliasTerms = b.desKeys.filter(k => k[0] === 'g').map(k => ALIAS_BY_ID[k.slice(2)].nTerms.join(' ')).join(' ');
@@ -281,7 +354,26 @@ function enrich() {
     };
     b.bg = null;
   }
+  buildIndexes();
   enrichedFor = bs;
+}
+// 設計者・エリアの一覧（全件ぶん）を集計しておく
+let DES_INDEX = new Map(), AREA_INDEX = new Map();
+function buildIndexes() {
+  DES_INDEX = new Map(); AREA_INDEX = new Map();
+  for (const b of st.buildings) {
+    for (const k of b.desKeys) {
+      let e = DES_INDEX.get(k);
+      if (!e) {
+        const g = k[0] === 'g' ? ALIAS_BY_ID[k.slice(2)] : null;
+        const label = g ? g.label : k.slice(2);
+        e = { key: k, label, norm: g ? g.nTerms.join(' ') : norm(label), n: 0 };
+        DES_INDEX.set(k, e);
+      }
+      e.n++;
+    }
+    for (const a of b.areas) { let e = AREA_INDEX.get(a); if (!e) { e = { key: a, label: a, norm: norm(a), n: 0 }; AREA_INDEX.set(a, e); } e.n++; }
+  }
 }
 
 // ───────────────────────────────────────────────────────
@@ -386,6 +478,7 @@ function clearFilters(keepFit) {
 // 6. 絞り込みバー
 // ───────────────────────────────────────────────────────
 const FACETS = {
+  des: { title: '設計者' },
   cat: { title: '用途', rows: () => CAT_LIST.map(c => ({ key: c.key, label: c.label, color: st.theme === 'dark' ? c.dark : c.light })) },
   era: { title: '年代', rows: () => ERAS.map(e => ({ key: e.key, label: e.label })) },
   reg: { title: '地域', rows: () => REGIONS.map(r => ({ key: r.key, label: r.label })) },
@@ -396,7 +489,7 @@ function updateFilterBar(nVisible) {
   if (nVisible == null) nVisible = visibleBuildings().length;
   $('fstat-n').textContent = nVisible; $('fstat-total').textContent = total;
   document.querySelectorAll('#filterbar .fbtn[data-facet]').forEach(btn => {
-    const f = btn.dataset.facet, n = F[f].size;
+    const f = btn.dataset.facet, n = f === 'des' ? (F.des ? 1 : 0) : F[f].size;
     btn.classList.toggle('on', n > 0);
     btn.querySelector('.fbadge').textContent = n ? n : '';
   });
@@ -420,6 +513,7 @@ $('ftags').addEventListener('click', e => {
 $('fclear').addEventListener('click', () => clearFilters());
 
 function renderFacetMenu() {
+  if (openFacet === 'des') { renderDesMenu(); return; }
   const f = openFacet, menu = $('fmenu'), counts = facetCounts()[f];
   const rows = FACETS[f].rows();
   menu.innerHTML = `<div class="fm-head">${FACETS[f].title}<button class="fm-clear" ${F[f].size ? '' : 'disabled'}>クリア</button></div>` +
@@ -435,9 +529,46 @@ function positionMenu(btn) {
   menu.style.top = (r.bottom + 8) + 'px';
   menu.style.left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, r.left)) + 'px';
 }
+// 設計者メニュー: 検索ボックス付きの全員リスト（人数が増えても探せる）
+function renderDesMenu() {
+  const menu = $('fmenu');
+  if (!menu.querySelector('.fm-search')) {
+    menu.innerHTML = `<div class="fm-head">設計者<button class="fm-clear">クリア</button></div>
+      <input class="fm-search" type="search" placeholder="設計者名で絞り込み（英語・かな可）" autocomplete="off" aria-label="設計者を検索">
+      <div class="fm-list"></div>`;
+    const inp = menu.querySelector('.fm-search');
+    inp.addEventListener('input', fillDesList);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { const r = menu.querySelector('.fm-list .frow'); if (r) r.click(); }
+      else if (e.key === 'Escape') { closeFacet(); }
+    });
+  }
+  menu.querySelector('.fm-clear').disabled = !F.des;
+  fillDesList();
+}
+function fillDesList() {
+  const menu = $('fmenu'), list = menu.querySelector('.fm-list'); if (!list) return;
+  const tokens = tokenize(menu.querySelector('.fm-search').value);
+  const counts = {};
+  for (const b of st.buildings) if (passes(b, 'des')) for (const k of b.desKeys) counts[k] = (counts[k] || 0) + 1;
+  const rows = [...DES_INDEX.values()]
+    .filter(e => (counts[e.key] || e.key === F.des) && (!tokens.length || tokens.every(t => e.norm.split(' ').some(p => p.includes(t)))))
+    .map(e => ({ ...e, c: counts[e.key] || 0 }))
+    .sort((a, b) => b.c - a.c || a.label.localeCompare(b.label, 'ja'));
+  list.innerHTML = rows.map(e => `<button class="frow${e.key === F.des ? ' on' : ''}" data-des="${esc(e.key)}" data-label="${esc(e.label)}" role="menuitemradio" aria-checked="${e.key === F.des}">
+      <span class="fchk">${e.key === F.des ? '✓' : ''}</span><span class="fl">${esc(e.label)}</span><span class="fn">${e.c}</span></button>`).join('')
+    || '<div class="lempty">該当する設計者がいません</div>';
+  menu.querySelector('.fm-head').firstChild.textContent = `設計者（${rows.length}人）`;
+}
+function openDesMenu(q) {
+  const btn = document.querySelector('#filterbar .fbtn[data-facet="des"]');
+  if (openFacet !== 'des') toggleFacet('des', btn);
+  const inp = $('fmenu').querySelector('.fm-search');
+  if (inp) { inp.value = q || ''; fillDesList(); inp.focus(); }
+}
 function toggleFacet(f, btn) {
   if (openFacet === f) { closeFacet(); return; }
-  openFacet = f; renderFacetMenu();
+  openFacet = f; $('fmenu').innerHTML = ''; $('fmenu').classList.toggle('wide', f === 'des'); renderFacetMenu();
   $('fmenu').classList.remove('hidden'); positionMenu(btn);
   document.querySelectorAll('#filterbar .fbtn[data-facet]').forEach(b => b.classList.toggle('open', b === btn));
 }
@@ -450,8 +581,17 @@ document.querySelectorAll('#filterbar .fbtn[data-facet]').forEach(btn =>
 $('fmenu').addEventListener('click', e => {
   e.stopPropagation();
   const f = openFacet; if (!f) return;
-  if (e.target.closest('.fm-clear')) { F[f].clear(); applyFilters({ fit: true }); return; }
+  if (e.target.closest('.fm-clear')) {
+    if (f === 'des') { F.des = null; F.desLabel = ''; closeFacet(); } else F[f].clear();
+    applyFilters({ fit: true }); return;
+  }
   const row = e.target.closest('.frow'); if (!row) return;
+  if (f === 'des') {
+    const k = row.dataset.des;
+    if (F.des === k) { F.des = null; F.desLabel = ''; applyFilters({ fit: false }); }
+    else { closeFacet(); showListForFilter(); F.des = k; F.desLabel = row.dataset.label; applyFilters({ fit: true }); }
+    return;
+  }
   const k = row.dataset.key;
   if (F[f].has(k)) F[f].delete(k); else F[f].add(k);
   applyFilters({ fit: false });
@@ -478,22 +618,13 @@ function highlight(text, tokensRaw) {
   }
   return out;
 }
-function groupCandidates(q) {
-  // 設計者 / エリアのまとまりを集計
+function groupCandidates(q, desLimit, areaLimit) {
   const tokens = tokenize(q);
-  const des = new Map(), area = new Map();
-  for (const b of st.buildings) {
-    for (const k of b.desKeys) {
-      let e = des.get(k);
-      if (!e) { e = { key: k, label: k[0] === 'g' ? ALIAS_BY_ID[k.slice(2)].label : k.slice(2), norm: k[0] === 'g' ? ALIAS_BY_ID[k.slice(2)].nTerms.join(' ') : norm(k.slice(2)), n: 0 }; des.set(k, e); }
-      e.n++;
-    }
-    for (const a of b.areas) { let e = area.get(a); if (!e) { e = { key: a, label: a, norm: norm(a), n: 0 }; area.set(a, e); } e.n++; }
-  }
   const match = e => !tokens.length || tokens.every(t => e.norm.split(' ').some(p => p.includes(t)));
   const rank = e => (tokens.length && tokens.every(t => e.norm.split(' ').some(p => p.startsWith(t))) ? 0 : 1);
-  const pick = (m, lim) => [...m.values()].filter(match).sort((a, b) => rank(a) - rank(b) || b.n - a.n).slice(0, lim);
-  return { des: pick(des, tokens.length ? 3 : 6), area: pick(area, tokens.length ? 3 : 6) };
+  const pick = (m, lim) => { const all = [...m.values()].filter(match).sort((a, b) => rank(a) - rank(b) || b.n - a.n || a.label.localeCompare(b.label, 'ja')); return { list: all.slice(0, lim), total: all.length }; };
+  const d = pick(DES_INDEX, desLimit), a = pick(AREA_INDEX, areaLimit);
+  return { des: d.list, desTotal: d.total, area: a.list, areaTotal: a.total };
 }
 function renderSearch() {
   const q = sinput.value.trim();
@@ -506,21 +637,26 @@ function renderSearch() {
     const col = pinColor(b, st.theme === 'dark');
     return `<div class="sri" data-i="${i}" role="option"><span class="ldot" style="background:${col}"></span><div class="sri-main"><div class="sri-name">${highlight(b.name, tokensRaw)}</div><div class="sri-sub">${esc([b.place, b.year, b.designer && !/^(不明|不詳)$/.test(b.designer) ? b.designer : ''].filter(Boolean).join(' · '))}</div></div></div>`;
   };
+  const desAllRow = (query, total, shown) => {
+    if (total <= shown && query) return [];
+    const i = sItems.push({ kind: 'des-all', q: query }) - 1;
+    const label = query ? `「${esc(query)}」に合う設計者をすべて見る（${total}人）` : `すべての設計者を見る（${total}人）`;
+    return [`<div class="sri kw" data-i="${i}" role="option"><span class="sri-ic">👤</span><div class="sri-main"><div class="sri-name">${label}</div></div></div>`];
+  };
   const gRow = (kind, e, icon) => {
     const i = sItems.push({ kind, key: e.key, label: e.label }) - 1;
     return `<div class="sri grp" data-i="${i}" role="option"><span class="sri-ic">${icon}</span><div class="sri-main"><div class="sri-name">${highlight(e.label, tokensRaw)}</div></div><span class="sri-n">${e.n}件</span></div>`;
   };
   if (!q) {
-    const g = groupCandidates('');
-    const topDes = [...g.des].sort((a, b) => b.n - a.n);
-    sec('設計者から探す', topDes.map(e => gRow('des', e, '👤')));
+    const g = groupCandidates('', 12, 8);
+    sec('設計者から探す', g.des.map(e => gRow('des', e, '👤')).concat(desAllRow('', g.desTotal, g.des.length)));
     sec('エリアから探す', g.area.map(e => gRow('area', e, '📍')));
     html += `<div class="sr-hint">建築物名・設計者・都市・国・用途・竣工年で検索できます（ひらがな／カタカナ／英語OK）</div>`;
   } else {
     const r = searchBuildings(q, 8);
-    const g = groupCandidates(q);
+    const g = groupCandidates(q, 5, 3);
     sec('建築物' + (r.all > 8 ? `<span class="sr-more">${r.all}件中 上位8件</span>` : ''), r.hits.map(bRow));
-    sec('設計者', g.des.map(e => gRow('des', e, '👤')));
+    sec('設計者', g.des.map(e => gRow('des', e, '👤')).concat(desAllRow(q, g.desTotal, g.des.length)));
     sec('エリア', g.area.map(e => gRow('area', e, '📍')));
     if (r.all > 1) {
       const i = sItems.push({ kind: 'kw' }) - 1;
@@ -550,6 +686,10 @@ function activateSearchItem(it) {
     showListForFilter(); F.des = it.key; F.desLabel = it.label; applyFilters({ fit: true });
   } else if (it.kind === 'area') {
     showListForFilter(); F.area = it.key; applyFilters({ fit: true });
+  } else if (it.kind === 'des-all') {
+    closeSearch(); sinput.value = ''; sinput.blur();
+    setTimeout(() => openDesMenu(it.q || ''), 0);   // 同じクリックで閉じられないよう1拍おく
+    return;
   } else if (it.kind === 'kw') {
     showListForFilter(); F.q = sinput.value.trim(); applyFilters({ fit: true });
   }
@@ -762,5 +902,6 @@ setTimeout(() => {
 window.atlasDebug = {
   mismatches: () => st.buildings.filter(b => b.coordWarn).map(b => ({ no: b.no, name: b.name, place: b.place, lat: b.lat, lng: b.lng, warn: b.coordWarn })),
   search: q => searchBuildings(q).hits.map(b => b.name),
+  designers: () => [...DES_INDEX.values()].map(e => ({ key: e.key, label: e.label, n: e.n })),
 };
 })();
